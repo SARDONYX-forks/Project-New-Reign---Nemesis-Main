@@ -1,0 +1,94 @@
+name: xmake cache
+description: >
+  Cache xmake packages and the xmake build cache across runs (any xmake project). Use it after
+  setting up xmake and before `xmake config`.
+
+  Why not the build cache of xmake-io/github-action-setup-xmake: it only restores caches saved the
+  same day. This action restores the newest cache of the same key prefix instead (restore-keys).
+
+  - <builddir>/.build_cache: the xmake build cache (content hash based, unlike <builddir>/.objs whose
+    mtimes a fresh checkout invalidates). On CI xmake ignores `--ccache` and enables the build cache
+    only when XMAKE_ACTION_BUILD_CACHE is set (xmake: modules/private/cache/build_cache.lua), so this
+    action sets it.
+  - packages: installed in a fixed directory (XMAKE_PKG_INSTALLDIR) so that they can be cached.
+
+  The cache key contains the OS, `key`, a hash of xmake.lua files, xmake/ directories and
+  xmake-requires.lock, and the commit.
+
+  `objects: true` also caches <builddir>/.objs and <builddir>/.deps, for toolchains whose compiler
+  does not use the xmake build cache (clang-cl: xmake core/tools/clang_cl.lua compiles directly).
+  xmake rebuilds an object when a dependency is newer than it, and a checkout makes every file new,
+  so all tracked files get an old timestamp and only the files changed since the cached commit get
+  the current one (the cached commit is fetched if the checkout is shallow). Run `xmake config`
+  with the same options as the cached build, or xmake rebuilds anyway.
+
+inputs:
+  key:
+    description: Distinguishes caches of different builds (e.g. target, mode, runtimes)
+    default: ""
+  builddir:
+    description: xmake build directory (`xmake config --builddir`), relative to the workspace
+    default: build
+  package-dir:
+    description: Directory to install xmake packages to (XMAKE_PKG_INSTALLDIR), relative to the workspace
+    default: .xmake-packages
+  objects:
+    description: Also cache the object files and restore the source timestamps (see above)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set xmake package directory and enable the build cache
+      shell: bash
+      run: |
+        echo "XMAKE_PKG_INSTALLDIR=${{ github.workspace }}/${{ inputs.package-dir }}" >> "$GITHUB_ENV"
+        echo "XMAKE_ACTION_BUILD_CACHE=true" >> "$GITHUB_ENV"
+
+    - name: Cache xmake packages & build cache
+      uses: actions/cache@v6.1.0
+      with:
+        path: |
+          ${{ inputs.package-dir }}
+          ${{ inputs.builddir }}/.build_cache
+        key: xmake-${{ runner.os }}-${{ inputs.key }}-${{ hashFiles('**/xmake.lua', '**/xmake/**', '**/xmake-requires.lock') }}-${{ github.sha }}
+        restore-keys: |
+          xmake-${{ runner.os }}-${{ inputs.key }}-${{ hashFiles('**/xmake.lua', '**/xmake/**', '**/xmake-requires.lock') }}-
+          xmake-${{ runner.os }}-${{ inputs.key }}-
+
+    - name: Cache xmake objects
+      if: inputs.objects == 'true'
+      uses: actions/cache@v6.1.0
+      with:
+        path: |
+          ${{ inputs.builddir }}/.objs
+          ${{ inputs.builddir }}/.deps
+        key: xmake-objects-${{ runner.os }}-${{ inputs.key }}-${{ github.sha }}
+        restore-keys: |
+          xmake-objects-${{ runner.os }}-${{ inputs.key }}-
+
+    - name: Restore source timestamps for the cached objects
+      if: inputs.objects == 'true'
+      shell: bash
+      env:
+        BUILDDIR: ${{ inputs.builddir }}
+      run: |
+        set -euo pipefail
+        shafile="$BUILDDIR/.objs/.xmake-cache-commit"
+
+        # Older than any cached object: unchanged sources do not trigger a rebuild.
+        git ls-files -z | xargs -0 touch -d '2000-01-01T00:00:00Z'
+
+        if [ -f "$shafile" ]; then
+          cached="$(cat "$shafile")"
+          if git cat-file -e "$cached^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$cached"; then
+            echo "Objects cached at $cached; files changed since then:"
+            git diff --name-only --diff-filter=d "$cached" HEAD | tee /dev/stderr | tr '\n' '\0' | xargs -0 -r touch
+          else
+            echo "Cached commit $cached is not available: rebuild everything"
+            rm -rf "$BUILDDIR/.objs" "$BUILDDIR/.deps"
+          fi
+        fi
+
+        mkdir -p "$BUILDDIR/.objs"
+        git rev-parse HEAD > "$shafile"

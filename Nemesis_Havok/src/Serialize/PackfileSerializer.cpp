@@ -19,34 +19,47 @@ void nemesis::PackfileSerializer::PadStream(std::ostream& stream, int pad_align_
     }
 }
 
-static DeqStr local_log;
-static std::string space;
+// Trace output of the queue processing. Enable with `-DNEMESIS_HAVOK_TRACE`.
+// thread_local: several files are (de)serialized in parallel.
+// `local_log_generation` is bumped on every clear so that a pending entry is never written after it was
+// discarded by a nested queue.
+static thread_local DeqStr local_log;
+static thread_local size_t local_log_generation = 0;
+static thread_local std::string space;
 
 void nemesis::PackfileSerializer::RunLocalQueue()
 {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
     space.append("  ");
 #endif
 
+    // NOTE: A task may append to LocalQueue while it runs, which reallocates the vector.
+    // Move each task out before calling it, so it never runs from freed storage.
     for (size_t i = 0; i < LocalQueue->size(); i++)
     {
-        auto& queue = LocalQueue->at(i);
+        auto task = std::move((*LocalQueue)[i]);
 
-#ifdef _DEBUG
-        size_t addr      = Stream->tellp();
-        std::string& log = local_log.emplace_back(space + "Local Queue : " + NumberToHex(addr, true) + " ("
-                                                  + std::to_string(addr) + ")");
+#ifdef NEMESIS_HAVOK_TRACE
+        size_t addr       = Stream->tellp();
+        size_t log_index  = local_log.size();
+        size_t generation = local_log_generation;
+        local_log.emplace_back(space + "Local Queue : " + NumberToHex(addr, true) + " (" + std::to_string(addr)
+                               + ")");
 #endif
 
-        queue();
+        task();
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         size_t end_addr = Stream->tellp();
-        log += " | Size: " + std::to_string(end_addr - addr);
+
+        if (generation == local_log_generation)
+        {
+            local_log[log_index] += " | Size: " + std::to_string(end_addr - addr);
+        }
 #endif
     }
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
     space.pop_back();
     space.pop_back();
 #endif
@@ -57,25 +70,27 @@ void nemesis::PackfileSerializer::RunLocalQueue()
 
 void nemesis::PackfileSerializer::RunGlobalQueue()
 {
+    // NOTE: See RunLocalQueue. Tasks may append to GlobalQueue while they run.
     for (size_t i = 0; i < GlobalQueue->size(); i++)
     {
-        auto& queue = GlobalQueue->at(i);
+        auto task = std::move((*GlobalQueue)[i]);
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         size_t addr = Stream->tellp();
         std::cout << space << "Global Queue : " << NumberToHex(addr, true) << " (" << addr << ") ";
         space.append("  ");
 #endif
 
-        queue();
+        task();
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         for (auto& each : local_log)
         {
             std::cout << each << std::endl;
         }
 
         local_log.clear();
+        local_log_generation++;
         space.pop_back();
         space.pop_back();
 
@@ -691,7 +706,7 @@ void nemesis::PackfileSerializer::WriteObject(const std::string& name, const nem
 
     std::function<void()> to_write = [&ref_obj, global_fixup = global_fixup.get(), ref_ptr, cls, this]()
     {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         std::cout << "===== " << cls->GetName() << " =====" << std::endl;
 #endif
 
@@ -765,7 +780,7 @@ void nemesis::PackfileSerializer::WriteObject(const std::string& name,
 
     std::function<void()> to_write = [ref_ptr, global_fixup = global_fixup.get(), cls, this]()
     {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         std::cout << "===== " << cls->GetName() << " =====" << std::endl;
 #endif
 

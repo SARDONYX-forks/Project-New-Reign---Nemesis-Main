@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include <functional>
 
 #include "Core/Statement/CompositeStatement.h"
@@ -12,7 +14,7 @@ namespace nemesis
     struct MaxStatement : public nemesis::CompositeStatement
     {
     private:
-        mutable std::move_only_function<std::string(nemesis::CompileState&)> GetValueFunction;
+        mutable nemesis::MoveOnlyFunction<std::string(nemesis::CompileState&)> GetValueFunction;
 
         bool TryParse3Components(const nemesis::SemanticManager& manager);
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include <functional>
 
 #include "Core/Statement/CompositeStatement.h"
@@ -29,7 +31,7 @@ namespace nemesis
         ForEachType Type        = nemesis::ForEachStatement::ForEachType::NONE;
         std::string* Key        = nullptr;
         int LoopCycle           = 0;
-        mutable std::move_only_function<void(nemesis::CompileState&, std::function<void()>)> ForEachFunction;
+        mutable nemesis::MoveOnlyFunction<void(nemesis::CompileState&, std::function<void()>)> ForEachFunction;
 
         void Parse1Component(nemesis::SemanticManager& manager);
         void Parse2Components(nemesis::SemanticManager& manager);

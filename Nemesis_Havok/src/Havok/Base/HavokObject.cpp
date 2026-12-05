@@ -5,15 +5,23 @@ const nemesis::hkClass* nemesis::HavokObject::GetClass(nemesis::HavokVersion ver
     return nullptr;
 }
 
-UMap<std::string, std::function<nemesis::HavokObject*()>>& nemesis::HavokObject::GetCreationMap()
+nemesis::HavokObject::TypeRegistry& nemesis::HavokObject::GetRegistry()
 {
-    static UMap<std::string, std::function<nemesis::HavokObject*()>> creation_map;
-    return creation_map;
+    static TypeRegistry registry = []
+    {
+        TypeRegistry new_registry;
+        RegisterAllTypes(new_registry);
+        return new_registry;
+    }();
+    return registry;
 }
 
-UMap<std::string, std::function<const nemesis::hkClass*(nemesis::HavokVersion)>>&
-nemesis::HavokObject::GetClassMap()
+nemesis::HavokObject::CreationMap& nemesis::HavokObject::GetCreationMap()
 {
-    static UMap<std::string, std::function<const nemesis::hkClass*(nemesis::HavokVersion)>> class_map;
-    return class_map;
+    return GetRegistry().Creation;
+}
+
+nemesis::HavokObject::ClassMap& nemesis::HavokObject::GetClassMap()
+{
+    return GetRegistry().Classes;
 }

@@ -112,30 +112,47 @@ void nemesis::PackfileDeserializer::Deserialize(nemesis::hkPackfileSectionHeader
     DataAddress = header.GetAbsoluteDataStart();
 }
 
-static DeqStr local_log;
-static std::string space;
+// Trace output of the queue processing. Enable with `-DNEMESIS_HAVOK_TRACE`.
+// thread_local: several files are (de)serialized in parallel.
+// `local_log_generation` is bumped on every clear so that a pending entry is never written after it was
+// discarded by a nested queue.
+static thread_local DeqStr local_log;
+static thread_local size_t local_log_generation = 0;
+static thread_local std::string space;
 
 void nemesis::PackfileDeserializer::RunLocalQueue()
 {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
     space.append("  ");
 #endif
 
-    for (auto& queue : *LocalQueue)
+    // NOTE: A task may append to LocalQueue while it runs, which reallocates the vector.
+    // Move each task out before calling it, so it never runs from freed storage.
+    for (size_t i = 0; i < LocalQueue->size(); i++)
     {
-#ifdef _DEBUG
-        size_t addr      = Stream->tellg();
-        std::string& log = local_log.emplace_back(space + "Local Queue : " + NumberToHex(addr, true) + " ("
-                                                  + std::to_string(addr) + ")");
+        auto task = std::move((*LocalQueue)[i]);
+
+#ifdef NEMESIS_HAVOK_TRACE
+        size_t addr       = Stream->tellg();
+        size_t log_index  = local_log.size();
+        size_t generation = local_log_generation;
+        local_log.emplace_back(space + "Local Queue : " + NumberToHex(addr, true) + " (" + std::to_string(addr)
+                               + ")");
 #endif
-        queue();
-#ifdef _DEBUG
+
+        task();
+
+#ifdef NEMESIS_HAVOK_TRACE
         size_t end_addr = Stream->tellg();
-        log += " | Size: " + std::to_string(end_addr - addr);
+
+        if (generation == local_log_generation)
+        {
+            local_log[log_index] += " | Size: " + std::to_string(end_addr - addr);
+        }
 #endif
     }
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
     space.pop_back();
     space.pop_back();
 #endif
@@ -150,7 +167,7 @@ void nemesis::PackfileDeserializer::RunGlobalQueue()
     {
         size_t addr = Stream->tellg();
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         std::cout << space << "Global Queue : " << NumberToHex(addr, true) << " (" << addr << ") ";
         space.append("  ");
 #endif
@@ -180,18 +197,21 @@ void nemesis::PackfileDeserializer::RunGlobalQueue()
             continue;
         }
 
-        for (auto& each : itr->second)
+        // NOTE: Tasks may append to the same address while they run. See RunLocalQueue.
+        for (size_t i = 0; i < itr->second.size(); i++)
         {
-            each();
+            auto task = std::move(itr->second[i]);
+            task();
         }
 
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
         for (auto& each : local_log)
         {
             std::cout << each << std::endl;
         }
 
         local_log.clear();
+        local_log_generation++;
         space.pop_back();
         space.pop_back();
 
@@ -998,7 +1018,7 @@ nemesis::hkRefVariant& nemesis::PackfileDeserializer::ReadRefObject(const std::s
         GlobalQueue[itr->second->Destination + DataAddress].emplace_back(
             [&ref_obj, this]()
             {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
                 std::cout << "===== " << ref_obj.GetClass(GetContentsVersion())->GetName()
                           << " =====" << std::endl;
 #endif
@@ -1037,7 +1057,7 @@ nemesis::hkRefVariant& nemesis::PackfileDeserializer::ReadRefObject(const std::s
     GlobalQueue[q_addr].emplace_back(
         [&ref_obj, name, cls, dest, this]()
         {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
             std::cout << "===== " << cls->GetName() << " =====" << std::endl;
 #endif
 
@@ -1103,7 +1123,7 @@ nemesis::HavokObject** nemesis::PackfileDeserializer::ReadRefObject(const std::s
     GlobalQueue[q_addr].emplace_back(
         [&hkx_obj, name, cls, dest, this]()
         {
-#ifdef _DEBUG
+#ifdef NEMESIS_HAVOK_TRACE
             std::cout << "===== " << cls->GetName() << " =====" << std::endl;
 #endif
 

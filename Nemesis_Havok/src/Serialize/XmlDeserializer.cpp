@@ -636,10 +636,15 @@ void nemesis::XmlDeserializer::ValidateStringData()
 
 void nemesis::XmlDeserializer::RunGlobalQueue()
 {
-    for (auto& queue : GlobalQueue)
+    // NOTE: A task may append to GlobalQueue while it runs, which reallocates the vector.
+    // Move each task out before calling it, so it never runs from freed storage.
+    for (size_t i = 0; i < GlobalQueue.size(); i++)
     {
-        queue();
+        auto task = std::move(GlobalQueue[i]);
+        task();
     }
+
+    GlobalQueue.clear();
 }
 
 bool nemesis::XmlDeserializer::CanAssert() const noexcept

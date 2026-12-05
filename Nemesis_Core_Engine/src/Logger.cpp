@@ -13,6 +13,7 @@
 
 std::mutex Logger::LoggerMutex;
 std::filesystem::path Logger::LoggerPath = std::filesystem::current_path() / "log.txt";
+std::function<void(std::string_view)> Logger::ConsoleSink;
 
 void Logger::SetPath(const std::filesystem::path& path)
 {
@@ -29,7 +30,14 @@ void Logger::Log(const std::string& msg, bool console_out)
 
     if (console_out)
     {
-        std::cout << msg << std::endl;
+        if (ConsoleSink)
+        {
+            ConsoleSink(msg);
+        }
+        else
+        {
+            std::cout << msg << std::endl;
+        }
     }
 
     std::ofstream writer(LoggerPath, std::ios::app);
@@ -53,7 +61,14 @@ void Logger::Log(const std::wstring& msg, bool console_out)
 
     if (console_out)
     {
-        std::wcout << msg << std::endl;
+        if (ConsoleSink)
+        {
+            ConsoleSink(nemesis::to_utf8_string(std::filesystem::path(msg)));
+        }
+        else
+        {
+            std::wcout << msg << std::endl;
+        }
     }
 
     std::wofstream writer(LoggerPath, std::ios::app);

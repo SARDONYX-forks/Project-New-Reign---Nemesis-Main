@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include <optional>
 #include <type_traits>
 
@@ -52,7 +54,7 @@ namespace nemesis
 
         UPtr<VecStr> LocalReferences;
         UPtr<Vec<std::function<void(const nemesis::hkbBehaviorGraphStringData&)>>> LocalValidation;
-        UMap<std::string, std::move_only_function<void(const nemesis::hkbBehaviorGraphStringData&)>>
+        UMap<std::string, nemesis::MoveOnlyFunction<void(const nemesis::hkbBehaviorGraphStringData&)>>
             ReferenceValidation;
         USetStr ValidatedReference;
 

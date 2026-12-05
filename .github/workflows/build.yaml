@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Every action (also inside .github/actions/*) must be pinned in actions.lock.
+  # After changing any `uses:`, run `gh actions-lock` and commit the lockfile.
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  build:
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        target: [havok, core, app] # xmake build-<target> (xmake/tasks/dev.lua)
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Build and Upload Artifact
+        uses: $/.github/actions/xmake
+        with:
+          target: ${{ matrix.target }}
+          mode: release
+          runtimes: ${{ matrix.target == 'havok' && 'MT' || 'MD' }}
+          artifact_name: Nemesis-${{ matrix.target }}-${{ matrix.os }}

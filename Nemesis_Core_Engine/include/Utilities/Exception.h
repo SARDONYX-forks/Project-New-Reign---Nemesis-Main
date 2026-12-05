@@ -1,13 +1,14 @@
 #pragma once
 
+#include <stdexcept>
 #include <string>
 
 namespace nemesis
 {
-    struct Exception : std::exception
+    struct Exception : std::runtime_error
     {
         Exception(const std::string& msg)
-            : std::exception(msg.c_str())
+            : std::runtime_error(msg)
         {
         }
 	};

@@ -434,7 +434,7 @@ bool nemesis::MotionDataStatement::TryParseExtraComponents(const nemesis::Semant
             }
 
             size_t index    = std::stoul(index_str);
-            std::string rst = (*const_cast<std::move_only_function<std::string(nemesis::CompileState&)>*>(
+            std::string rst = (*const_cast<nemesis::MoveOnlyFunction<std::string(nemesis::CompileState&)>*>(
                 &inner_get_func))(state);
             std::istringstream iss(rst);
             std::string token;
@@ -459,7 +459,7 @@ bool nemesis::MotionDataStatement::TryParseExtraComponents(const nemesis::Semant
     GetValueFunction
         = [this, inner_get_func = std::move(GetValueFunction), index](nemesis::CompileState& state)
     {
-        std::string rst = (*const_cast<std::move_only_function<std::string(nemesis::CompileState&)>*>(
+        std::string rst = (*const_cast<nemesis::MoveOnlyFunction<std::string(nemesis::CompileState&)>*>(
             &inner_get_func))(state);
         std::istringstream iss(rst);
         std::string token;

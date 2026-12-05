@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include "Core/Statement/CompositeStatement.h"
 
 namespace nemesis
@@ -7,7 +9,7 @@ namespace nemesis
     struct AnimationOrderStatement : public nemesis::CompositeStatement
     {
     private:
-        mutable std::move_only_function<std::string(nemesis::CompileState&)> GetValueFunction;
+        mutable nemesis::MoveOnlyFunction<std::string(nemesis::CompileState&)> GetValueFunction;
 
     public:
         AnimationOrderStatement(const std::string& expression,

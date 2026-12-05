@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <cstring>
 
 #include "Utilities/Crc32.h"

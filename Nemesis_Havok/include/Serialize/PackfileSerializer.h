@@ -1,7 +1,8 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include <cstring>
-#include <stdfloat>
 #include <filesystem>
 #include <sstream>
 
@@ -37,10 +38,10 @@ namespace nemesis
         UMap<const nemesis::hkClass*, unsigned int> ClassMap;
         UMap<const nemesis::HavokObject*, unsigned int> GlobalMap;
 
-        UPtr<Vec<std::move_only_function<void()>>> GlobalQueue
-            = std::make_unique<Vec<std::move_only_function<void()>>>();
-        UPtr<Vec<std::move_only_function<void()>>> LocalQueue
-            = std::make_unique<Vec<std::move_only_function<void()>>>();
+        UPtr<Vec<nemesis::MoveOnlyFunction<void()>>> GlobalQueue
+            = std::make_unique<Vec<nemesis::MoveOnlyFunction<void()>>>();
+        UPtr<Vec<nemesis::MoveOnlyFunction<void()>>> LocalQueue
+            = std::make_unique<Vec<nemesis::MoveOnlyFunction<void()>>>();
 
         nemesis::PlatformType PltfrmType;
 
@@ -182,11 +183,11 @@ namespace nemesis
         }
 
         template <typename Func>
-        static void RunScopedQueue(UPtr<Vec<std::move_only_function<void()>>>& queue, Func func)
+        static void RunScopedQueue(UPtr<Vec<nemesis::MoveOnlyFunction<void()>>>& queue, Func func)
         {
             auto* old_queue = queue.release();
             nemesis::OnScopeEnds on_ends([old_queue, &queue]() { queue.reset(old_queue); });
-            queue = std::make_unique<Vec<std::move_only_function<void()>>>();
+            queue = std::make_unique<Vec<nemesis::MoveOnlyFunction<void()>>>();
             func();
         }
 

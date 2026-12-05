@@ -1,0 +1,70 @@
+name: Setup LLVM
+description: >
+  Install an official LLVM release (github.com/llvm/llvm-project) into the runner temp directory and
+  put its bin directory first in PATH. On macOS, also point SDKROOT to the Xcode SDK.
+
+inputs:
+  version:
+    description: >
+      LLVM version. It must have release archives for Windows x64, Linux x64 and macOS arm64
+      (22.1.8 is the newest one that has all three).
+    default: "22.1.8"
+
+outputs:
+  bin:
+    description: The bin directory of the installed LLVM
+    value: ${{ steps.windows.outputs.bin || steps.unix.outputs.bin }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install LLVM(Windows)
+      id: windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        LLVM_VERSION: ${{ inputs.version }}
+      run: |
+        $name = "clang+llvm-$env:LLVM_VERSION-x86_64-pc-windows-msvc"
+        $archive = "$env:RUNNER_TEMP\$name.tar.xz"
+        curl.exe -fsSL --retry 5 -o $archive "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/$name.tar.xz"
+        # cmd: a pwsh pipe would mangle the binary stream.
+        $dest = "$env:RUNNER_TEMP\llvm"
+        cmd /c "7z x `"$archive`" -so | 7z x -si -ttar -o`"$dest`" > nul"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Remove-Item $archive
+        $bin = (Get-ChildItem $dest -Directory | Select-Object -First 1).FullName + "\bin"
+        & "$bin\clang-cl.exe" --version
+        $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        "bin=$bin" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+    - name: Install LLVM(Linux/MacOS)
+      id: unix
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        LLVM_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        case "${{ runner.os }}-${{ runner.arch }}" in
+          Linux-X64) name="LLVM-${LLVM_VERSION}-Linux-X64" ;;
+          Linux-ARM64) name="LLVM-${LLVM_VERSION}-Linux-ARM64" ;;
+          macOS-ARM64) name="LLVM-${LLVM_VERSION}-macOS-ARM64" ;;
+          *) echo "no LLVM release archive for ${{ runner.os }}-${{ runner.arch }}" >&2; exit 1 ;;
+        esac
+        archive="$RUNNER_TEMP/$name.tar.xz"
+        curl -fsSL --retry 5 -o "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/$name.tar.xz"
+        dest="$RUNNER_TEMP/llvm"
+        mkdir -p "$dest"
+        tar -xJf "$archive" -C "$dest"
+        rm "$archive"
+        bin="$(find "$dest" -mindepth 1 -maxdepth 1 -type d | head -n 1)/bin"
+        "$bin/clang" --version
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "bin=$bin" >> "$GITHUB_OUTPUT"
+
+    # The release clang does not know the macOS SDK: point it to the one of Xcode.
+    - name: Set SDKROOT(macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"

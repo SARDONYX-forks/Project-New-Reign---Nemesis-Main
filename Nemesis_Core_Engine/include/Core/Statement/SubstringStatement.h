@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Utilities/MoveOnlyFunction.h"
+
 #include "Core/Statement/CompositeStatement.h"
 
 namespace nemesis
@@ -7,7 +9,7 @@ namespace nemesis
 	struct SubstringStatement : public nemesis::CompositeStatement
     {
     private:
-        mutable std::move_only_function<std::string(nemesis::CompileState&)> GetValueFunction;
+        mutable nemesis::MoveOnlyFunction<std::string(nemesis::CompileState&)> GetValueFunction;
 
         void Parse3Components(const nemesis::SemanticManager& manager);
         void Parse4Components(const nemesis::SemanticManager& manager);
